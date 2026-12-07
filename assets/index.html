@@ -13,15 +13,15 @@ body{background:linear-gradient(160deg,#1a0b2e,#2d0f4a,#0f1b3d);color:#fff;min-h
 .char{height:270px;display:flex;justify-content:center;align-items:flex-end}
 .girl{position:relative;width:190px;height:265px}
 .hair{position:absolute;top:0;left:8px;width:174px;height:235px;background:#1b1030;border-radius:90px 90px 40px 40px}
-.face{position:absolute;top:36px;left:30px;width:130px;height:150px;background:#ffe0d0;border-radius:60px 60px 70px 70px}
-.eye{position:absolute;top:82px;width:22px;height:30px;background:#2b1b4a;border-radius:50%;animation:bl 4s infinite}
+.face{position:absolute;z-index:2;top:36px;left:30px;width:130px;height:150px;background:#ffe0d0;border-radius:60px 60px 70px 70px}
+.eye{position:absolute;top:70px;width:22px;height:30px;background:#2b1b4a;border-radius:50%;animation:bl 4s infinite}
 .l{left:28px}.r{right:28px}
-.ch{position:absolute;top:118px;width:20px;height:10px;background:#ffb0c0;border-radius:50%;opacity:.7}
-.mouth{position:absolute;top:138px;left:50%;transform:translateX(-50%);width:26px;height:6px;background:#c0405a;border-radius:0 0 20px 20px}
+.ch{position:absolute;top:100px;width:20px;height:10px;background:#ffb0c0;border-radius:50%;opacity:.7}
+.mouth{position:absolute;top:112px;left:50%;transform:translateX(-50%);width:24px;height:7px;background:#c0405a;border-radius:0 0 20px 20px}
 .mouth.t{animation:tk .18s infinite alternate}
-.body{position:absolute;bottom:0;left:25px;width:140px;height:95px;background:#f4a7b9;border-radius:50px 50px 0 0}
+.body{position:absolute;z-index:1;bottom:0;left:25px;width:140px;height:95px;background:#f4a7b9;border-radius:50px 50px 0 0}
 @keyframes bl{0%,92%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
-@keyframes tk{from{height:4px;width:22px}to{height:22px;width:30px;border-radius:50%}}
+@keyframes tk{from{height:4px;width:20px}to{height:20px;width:28px;border-radius:50%}}
 .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .chip{background:rgba(255,255,255,.1);border:1px solid rgba(255,150,220,.4);border-radius:14px;padding:9px 2px;font-size:12px;color:#fff}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -39,48 +39,10 @@ body{background:linear-gradient(160deg,#1a0b2e,#2d0f4a,#0f1b3d);color:#fff;min-h
 <div class="top"><b>MAHI PERSONAL AI</b><button class="gear" onclick="tg()">⚙</button></div>
 <div class="set" id="set">
 <input id="key" type="password" placeholder="Gemini API key यहाँ डालो">
-<input id="model" placeholder="model (default gemini-2.5-flash)">
+<input id="model" placeholder="chat model (default gemini-3.5-flash-lite)">
+<select id="voice"><option value="Leda">आवाज़: Leda (जवान)</option><option value="Sulafat">आवाज़: Sulafat (गर्म)</option><option value="Achird">आवाज़: Achird (दोस्ताना)</option></select>
 <select id="lang"><option value="hi-IN">हिंदी / भोजपुरी</option><option value="en-IN">English</option></select>
 <button onclick="sv()">Save</button></div>
 <div><div class="greet" id="gr"></div><div class="sub">मुझसे कुछ भी पूछो</div></div>
 <div class="char"><div class="girl"><div class="hair"></div>
-<div class="face"><div class="eye l"></div><div class="eye r"></div>
-<div class="ch l" style="left:14px"></div><div class="ch r" style="right:14px"></div>
-<div class="mouth" id="mo"></div></div><div class="body"></div></div></div>
-<div class="chips">
-<button class="chip" onclick="ask('कोई अच्छा गाना सुझाओ')">🎵<br>Music</button>
-<button class="chip" onclick="ask('पढ़ाई में मेरी मदद करो')">📚<br>Study</button>
-<button class="chip" onclick="ask('मुझे अपने मन की बात कहनी है')">💗<br>Vent</button>
-<button class="chip" onclick="ask('फोटो के बारे में बताओ')">📷<br>Photo</button></div>
-<div class="cards"><div class="card">WEATHER<b>26°</b></div><div class="card">MODE<b>Chat</b></div><div class="card">MOOD<b>💗 Happy</b></div></div>
-<div class="chat" id="ch">माही: नमस्ते! ऊपर ⚙ में API चाबी डालो।</div>
-<div class="bar"><input id="in" placeholder="Talk to Mahi..."><button class="mic" onclick="Android.listen(L())">🎤</button></div>
-<div class="foot">Developer: आशु पंडित</div></div>
-<script>
-var $=function(i){return document.getElementById(i)};
-function g(k,d){return localStorage.getItem(k)||d}
-function L(){return g('lang','hi-IN')}
-function tg(){var s=$('set');s.style.display=s.style.display=='flex'?'none':'flex';$('key').value=g('key','');$('model').value=g('model','');$('lang').value=L()}
-function sv(){localStorage.setItem('key',$('key').value.trim());localStorage.setItem('model',$('model').value.trim());localStorage.setItem('lang',$('lang').value);tg();add('माही','सेव हो गया!')}
-var h=new Date().getHours();
-$('gr').textContent=(h<12?'Good morning':h<17?'Good afternoon':'Good evening')+', Ashu 😍';
-function add(w,t){var c=$('ch');c.innerHTML+='<div><b>'+w+':</b> '+t+'</div>';c.scrollTop=c.scrollHeight}
-function mouth(on){$('mo').className='mouth'+(on?' t':'')}
-function say(t){add('माही',t);Android.speak(t,L())}
-function onHeard(t){if(t)ask(t)}
-$('in').addEventListener('keydown',function(e){if(e.key=='Enter'&&this.value){ask(this.value);this.value=''}});
-async function ask(q){
- add('तुम',q);
- if(/youtube|यूट्यूब/i.test(q)){Android.open('https://www.youtube.com');say('यूट्यूब खोल रही हूँ');return}
- if(/whatsapp|व्हाट्सएप/i.test(q)){Android.open('https://wa.me/');say('व्हाट्सएप खोल रही हूँ');return}
- var key=g('key','');
- if(!key){say('पहले ऊपर सेटिंग में API चाबी डालो');return}
- var m=g('model','gemini-2.5-flash'),j,t;
- try{
-  var r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent?key='+key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:'तुम माही हो, एक प्यारी लड़की जैसी AI असिस्टेंट। हिंदी, भोजपुरी या अंग्रेज़ी में, जिसमें पूछा जाए, उसी में छोटा जवाब दो। तुम्हें आशु पंडित ने बनाया है।'}]},contents:[{role:'user',parts:[{text:q}]}]})});
-  j=await r.json();
-  t=j.candidates[0].content.parts[0].text;
- }catch(e){t='गड़बड़ हुई: '+(j&&j.error?j.error.message:e)}
- say(t);
-}
-</script></body></html>
+<div class="face"><div class="eye l"></div><div class="e
