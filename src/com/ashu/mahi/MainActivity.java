@@ -8,12 +8,14 @@ import android.Manifest;
 import android.content.pm.PackageManager;
 import android.speech.*;
 import android.speech.tts.*;
+import android.media.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
   WebView w;
   SpeechRecognizer sr;
   TextToSpeech tts;
+  AudioTrack cur;
 
   public void onCreate(Bundle b) {
     super.onCreate(b);
@@ -70,6 +72,39 @@ public class MainActivity extends Activity {
           tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "m");
         }
       });
+    }
+    @JavascriptInterface
+    public void playAudio(final String b64, final String mime) {
+      new Thread(new Runnable() {
+        public void run() {
+          try {
+            if (cur != null) { try { cur.stop(); cur.release(); } catch (Exception e) {} }
+            byte[] d = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+            int rate = 24000;
+            int off = 0;
+            if (d.length > 44 && d[0] == 'R' && d[1] == 'I' && d[2] == 'F' && d[3] == 'F') {
+              rate = (d[24] & 255) | ((d[25] & 255) << 8) | ((d[26] & 255) << 16) | ((d[27] & 255) << 24);
+              off = 44;
+            } else if (mime != null && mime.contains("rate=")) {
+              try {
+                String r = mime.substring(mime.indexOf("rate=") + 5).replaceAll("[^0-9].*", "");
+                rate = Integer.parseInt(r);
+              } catch (Exception e) {}
+            }
+            int len = d.length - off;
+            int min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            AudioTrack t = new AudioTrack(AudioManager.STREAM_MUSIC, rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, len), AudioTrack.MODE_STATIC);
+            cur = t;
+            t.write(d, off, len);
+            js("mouth(true)");
+            t.play();
+            long ms = (long) (len / 2.0 / rate * 1000);
+            Thread.sleep(ms + 300);
+            t.release();
+          } catch (Exception e) {}
+          js("mouth(false)");
+        }
+      }).start();
     }
     @JavascriptInterface
     public void listen(final String lang) {
