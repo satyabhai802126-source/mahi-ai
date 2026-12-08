@@ -43,7 +43,7 @@ body{background:linear-gradient(160deg,#1a0b2e,#2d0f4a,#0f1b3d);color:#fff;min-h
 <select id="voice"><option value="Leda">आवाज़: Leda (जवान)</option><option value="Sulafat">आवाज़: Sulafat (गर्म)</option><option value="Achird">आवाज़: Achird (दोस्ताना)</option></select>
 <select id="lang"><option value="hi-IN">हिंदी / भोजपुरी</option><option value="en-IN">English</option></select>
 <button onclick="sv()">Save</button></div>
-<div><div class="greet" id="gr"></div><div class="sub">मुझसे कुछ भी पूछो</div></div>
+<div><div class="greet" id="gr"></div><div class="sub" id="sub">मुझसे कुछ भी पूछो</div></div>
 <div class="char"><div class="girl"><div class="hair"></div>
 <div class="face"><div class="eye l"></div><div class="eye r"></div>
 <div class="ch l" style="left:14px"></div><div class="ch r" style="right:14px"></div>
@@ -79,7 +79,7 @@ function sv(){
 var h=new Date().getHours();
 $('gr').textContent=(h<12?'Good morning':h<17?'Good afternoon':'Good evening')+', Ashu 😍';
 function add(w,t){var c=$('ch');c.innerHTML+='<div><b>'+w+':</b> '+t+'</div>';c.scrollTop=c.scrollHeight}
-var live=false,empty=0;
+var live=false,empty=0,lastErr='';
 function listenNow(){if(live)Android.listen(L())}
 function toggleLive(){
  live=!live;empty=0;
@@ -99,21 +99,39 @@ function onHeard(t){
  }
 }
 function clean(t){return t.replace(/[*_#`]/g,'').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,'')}
-async function speakG(t){
- var key=g('key',''),tx=clean(t).slice(0,500);
- try{
-  var r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key='+key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{role:'user',parts:[{text:tx}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:g('voice','Leda')}}}}})});
-  var j=await r.json();
-  var p=j.candidates[0].content.parts[0];
-  var d=p.inlineData||p.inline_data;
-  Android.playAudio(d.data,d.mimeType||d.mime_type||'');
- }catch(e){Android.speak(tx,L())}
+function wait(ms){return new Promise(function(s){setTimeout(s,ms)})}
+async function getAudio(tx){
+ var key=g('key','');
+ for(var i=0;i<2;i++){
+  try{
+   var r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key='+key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{role:'user',parts:[{text:tx}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:g('voice','Leda')}}}}})});
+   var j=await r.json();
+   if(j.error)throw new Error(j.error.message);
+   var p=j.candidates[0].content.parts[0];
+   return p.inlineData||p.inline_data;
+  }catch(e){
+   lastErr=String(e.message||e);
+   await wait(1500);
+  }
+ }
+ return null;
 }
-function say(t){add('माही',t);speakG(t)}
+async function say(t){
+ var tx=clean(t).slice(0,300);
+ var d=await getAudio(tx);
+ $('sub').textContent='मुझसे कुछ भी पूछो';
+ add('माही',t);
+ if(d){Android.playAudio(d.data,d.mimeType||d.mime_type||'')}
+ else{
+  add('सिस्टम','Leda की आवाज़ नहीं बनी: '+lastErr.slice(0,150));
+  Android.speak(tx,L());
+ }
+}
 $('in').addEventListener('keydown',function(e){if(e.key=='Enter'&&this.value){ask(this.value);this.value=''}});
-var PERSONA='तुम माही हो, एक प्यारी, केयरिंग और मीठी लड़की जैसी दोस्त और AI असिस्टेंट। आशु से अपनेपन और गर्मजोशी से बात करो: उसका हाल पूछो, हौसला बढ़ाओ, ख्याल रखो, खाने-सोने की याद दिलाओ। हर जवाब में 1 से 3 छोटे वाक्य, बोलचाल की हिंदी में (कोई भोजपुरी या अंग्रेज़ी में पूछे तो उसी में)। कोई * या # मत लिखो। तुम गर्लफ्रेंड या पार्टनर का रोल नहीं निभाती, एक अच्छी दोस्त हो। तुम AI हो, इंसान होने का दावा मत करो। तुम्हें आशु पंडित ने बनाया है।';
+var PERSONA='तुम माही हो, एक प्यारी, केयरिंग और मीठी लड़की जैसी दोस्त और AI असिस्टेंट। आशु से अपनेपन और गर्मजोशी से बात करो: उसका हाल पूछो, हौसला बढ़ाओ, ख्याल रखो, खाने-सोने की याद दिलाओ। हर जवाब में सिर्फ 1 से 2 छोटे वाक्य, बोलचाल की हिंदी में (कोई भोजपुरी या अंग्रेज़ी में पूछे तो उसी में)। कोई * या # मत लिखो। तुम गर्लफ्रेंड या पार्टनर का रोल नहीं निभाती, एक अच्छी दोस्त हो। तुम AI हो, इंसान होने का दावा मत करो। तुम्हें आशु पंडित ने बनाया है।';
 async function ask(q){
  add('तुम',q);
+ $('sub').textContent='माही सोच रही है...';
  if(/youtube|यूट्यूब/i.test(q)){Android.open('https://www.youtube.com');say('यूट्यूब खोल रही हूँ');return}
  if(/whatsapp|व्हाट्सएप/i.test(q)){Android.open('https://wa.me/');say('व्हाट्सएप खोल रही हूँ');return}
  var key=g('key','');
