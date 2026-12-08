@@ -10,18 +10,15 @@ body{background:linear-gradient(160deg,#1a0b2e,#2d0f4a,#0f1b3d);color:#fff;min-h
 .gear{background:none;border:none;color:#fff;font-size:22px}
 .greet{font-size:19px;font-weight:bold}
 .sub{font-size:12px;opacity:.8}
-.char{height:270px;display:flex;justify-content:center;align-items:flex-end}
-.girl{position:relative;width:190px;height:265px}
-.hair{position:absolute;top:0;left:8px;width:174px;height:235px;background:#1b1030;border-radius:90px 90px 40px 40px}
-.face{position:absolute;z-index:2;top:36px;left:30px;width:130px;height:150px;background:#ffe0d0;border-radius:60px 60px 70px 70px}
-.eye{position:absolute;top:70px;width:22px;height:30px;background:#2b1b4a;border-radius:50%;animation:bl 4s infinite}
-.l{left:28px}.r{right:28px}
-.ch{position:absolute;top:100px;width:20px;height:10px;background:#ffb0c0;border-radius:50%;opacity:.7}
-.mouth{position:absolute;top:112px;left:50%;transform:translateX(-50%);width:24px;height:7px;background:#c0405a;border-radius:0 0 20px 20px}
-.mouth.t{animation:tk .18s infinite alternate}
-.body{position:absolute;z-index:1;bottom:0;left:25px;width:140px;height:95px;background:#f4a7b9;border-radius:50px 50px 0 0}
-@keyframes bl{0%,92%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
-@keyframes tk{from{height:4px;width:20px}to{height:20px;width:28px;border-radius:50%}}
+.char{display:flex;justify-content:center;padding:6px 0}
+.avatar{position:relative;height:52vh;aspect-ratio:2/3;max-width:100%;border-radius:22px;overflow:hidden;transform-origin:50% 100%;animation:sw 7s ease-in-out infinite}
+.avatar.talk{animation:swt 1.8s ease-in-out infinite}
+.avatar .base{display:block;width:100%;height:100%}
+#mp{position:absolute;left:44.14%;top:11.85%;width:9.375%;height:4.17%;opacity:0;pointer-events:none}
+.avatar.talk #mp{animation:mp .24s infinite alternate}
+@keyframes mp{from{opacity:0}to{opacity:1}}
+@keyframes sw{0%,100%{transform:rotate(-1deg) translateX(-3px)}50%{transform:rotate(1deg) translateX(3px)}}
+@keyframes swt{0%,100%{transform:rotate(-2deg) translate(-6px,0)}25%{transform:rotate(0deg) translate(0,-6px)}50%{transform:rotate(2deg) translate(6px,0)}75%{transform:rotate(0deg) translate(0,-4px)}}
 .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .chip{background:rgba(255,255,255,.1);border:1px solid rgba(255,150,220,.4);border-radius:14px;padding:9px 2px;font-size:12px;color:#fff}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -44,10 +41,9 @@ body{background:linear-gradient(160deg,#1a0b2e,#2d0f4a,#0f1b3d);color:#fff;min-h
 <select id="lang"><option value="hi-IN">हिंदी / भोजपुरी</option><option value="en-IN">English</option></select>
 <button onclick="sv()">Save</button></div>
 <div><div class="greet" id="gr"></div><div class="sub" id="sub">मुझसे कुछ भी पूछो</div></div>
-<div class="char"><div class="girl" onclick="if(speaking)toggleLive()"><div class="hair"></div>
-<div class="face"><div class="eye l"></div><div class="eye r"></div>
-<div class="ch l" style="left:14px"></div><div class="ch r" style="right:14px"></div>
-<div class="mouth" id="mo"></div></div><div class="body"></div></div></div>
+<div class="char"><div class="avatar" id="av" onclick="if(speaking)toggleLive()">
+<img class="base" src="mahi_full.jpg">
+<img id="mp" src="mahi_mouth.png"></div></div>
 <div class="chips">
 <button class="chip" onclick="ask('कोई अच्छा गाना सुझाओ')">🎵<br>Music</button>
 <button class="chip" onclick="ask('पढ़ाई में मेरी मदद करो')">📚<br>Study</button>
@@ -86,7 +82,7 @@ function listenNow(){
  if(Date.now()-lt<1000)return;
  lt=Date.now();st('सुन रही हूँ...');Android.listen(L());
 }
-function stopSpeak(){Android.stopAudio();speaking=false;$('mo').className='mouth'}
+function stopSpeak(){Android.stopAudio();speaking=false;$('av').classList.remove('talk')}
 function toggleLive(){
  if(speaking){
   stopSpeak();live=true;empty=0;
@@ -99,7 +95,7 @@ function toggleLive(){
 }
 function mouth(on){
  speaking=on;
- $('mo').className='mouth'+(on?' t':'');
+ $('av').classList.toggle('talk',on);
  if(on)st('बोल रही हूँ... (टैप करके टोक सकते हो)');
  else{st(live?'सुन रही हूँ...':'मुझसे कुछ भी पूछो');if(live)setTimeout(listenNow,700)}
 }
