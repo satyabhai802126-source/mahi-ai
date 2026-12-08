@@ -9,7 +9,7 @@ body{background:linear-gradient(160deg,#1a0b2e,#2d0f4a,#0f1b3d);color:#fff;min-h
 .top b{font-size:13px;letter-spacing:2px;color:#ff9ad5}
 .gear{background:none;border:none;color:#fff;font-size:22px}
 .greet{font-size:19px;font-weight:bold}
-.sub{font-size:12px;opacity:.7}
+.sub{font-size:12px;opacity:.8}
 .char{height:270px;display:flex;justify-content:center;align-items:flex-end}
 .girl{position:relative;width:190px;height:265px}
 .hair{position:absolute;top:0;left:8px;width:174px;height:235px;background:#1b1030;border-radius:90px 90px 40px 40px}
@@ -39,12 +39,12 @@ body{background:linear-gradient(160deg,#1a0b2e,#2d0f4a,#0f1b3d);color:#fff;min-h
 <div class="top"><b>MAHI PERSONAL AI</b><button class="gear" onclick="tg()">⚙</button></div>
 <div class="set" id="set">
 <input id="key" type="password" placeholder="Gemini API key यहाँ डालो">
-<input id="model" placeholder="chat model (default gemini-3.5-flash-lite)">
+<input id="model" placeholder="chat model (खाली छोड़ सकते हो)">
 <select id="voice"><option value="Leda">आवाज़: Leda (जवान)</option><option value="Sulafat">आवाज़: Sulafat (गर्म)</option><option value="Achird">आवाज़: Achird (दोस्ताना)</option></select>
 <select id="lang"><option value="hi-IN">हिंदी / भोजपुरी</option><option value="en-IN">English</option></select>
 <button onclick="sv()">Save</button></div>
 <div><div class="greet" id="gr"></div><div class="sub" id="sub">मुझसे कुछ भी पूछो</div></div>
-<div class="char"><div class="girl"><div class="hair"></div>
+<div class="char"><div class="girl" onclick="if(speaking)toggleLive()"><div class="hair"></div>
 <div class="face"><div class="eye l"></div><div class="eye r"></div>
 <div class="ch l" style="left:14px"></div><div class="ch r" style="right:14px"></div>
 <div class="mouth" id="mo"></div></div><div class="body"></div></div></div>
@@ -79,16 +79,29 @@ function sv(){
 var h=new Date().getHours();
 $('gr').textContent=(h<12?'Good morning':h<17?'Good afternoon':'Good evening')+', Ashu 😍';
 function add(w,t){var c=$('ch');c.innerHTML+='<div><b>'+w+':</b> '+t+'</div>';c.scrollTop=c.scrollHeight}
-var live=false,empty=0,lastErr='';
-function listenNow(){if(live)Android.listen(L())}
+function st(t){$('sub').textContent=t}
+var live=false,empty=0,lastErr='',speaking=false,lt=0,skipUntil=0;
+function listenNow(){
+ if(!live||speaking)return;
+ if(Date.now()-lt<1000)return;
+ lt=Date.now();st('सुन रही हूँ...');Android.listen(L());
+}
+function stopSpeak(){Android.stopAudio();speaking=false;$('mo').className='mouth'}
 function toggleLive(){
+ if(speaking){
+  stopSpeak();live=true;empty=0;
+  $('mic').style.boxShadow='0 0 22px #ff4d6d';
+  setTimeout(listenNow,300);return;
+ }
  live=!live;empty=0;
  $('mic').style.boxShadow=live?'0 0 22px #ff4d6d':'none';
- if(live)listenNow();
+ if(live)listenNow();else{st('मुझसे कुछ भी पूछो');Android.stopAudio()}
 }
 function mouth(on){
+ speaking=on;
  $('mo').className='mouth'+(on?' t':'');
- if(!on&&live)setTimeout(listenNow,700);
+ if(on)st('बोल रही हूँ... (टैप करके टोक सकते हो)');
+ else{st(live?'सुन रही हूँ...':'मुझसे कुछ भी पूछो');if(live)setTimeout(listenNow,700)}
 }
 function onHeard(t){
  if(t){empty=0;ask(t)}
@@ -99,39 +112,39 @@ function onHeard(t){
  }
 }
 function clean(t){return t.replace(/[*_#`]/g,'').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,'')}
-function wait(ms){return new Promise(function(s){setTimeout(s,ms)})}
 async function getAudio(tx){
  var key=g('key','');
- for(var i=0;i<2;i++){
-  try{
-   var r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key='+key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{role:'user',parts:[{text:tx}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:g('voice','Leda')}}}}})});
-   var j=await r.json();
-   if(j.error)throw new Error(j.error.message);
-   var p=j.candidates[0].content.parts[0];
-   return p.inlineData||p.inline_data;
-  }catch(e){
-   lastErr=String(e.message||e);
-   await wait(1500);
+ try{
+  var r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key='+key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{role:'user',parts:[{text:tx}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:g('voice','Leda')}}}}})});
+  var j=await r.json();
+  if(j.error)throw new Error(j.error.message);
+  var p=j.candidates[0].content.parts[0];
+  return p.inlineData||p.inline_data;
+ }catch(e){
+  lastErr=String(e.message||e);
+  if(/quota|exceed|429|limit/i.test(lastErr)){
+   skipUntil=Date.now()+900000;
+   add('सिस्टम','Leda की फ्री लिमिट खत्म हो गई। 15 मिनट तक फ़ोन की आवाज़ चलेगी।');
+  }else{
+   add('सिस्टम','Leda की आवाज़ नहीं बनी: '+lastErr.slice(0,120));
   }
+  return null;
  }
- return null;
 }
 async function say(t){
- var tx=clean(t).slice(0,300);
- var d=await getAudio(tx);
- $('sub').textContent='मुझसे कुछ भी पूछो';
+ var tx=clean(t).slice(0,300),d=null;
+ st('आवाज़ बना रही हूँ...');
+ if(Date.now()>skipUntil)d=await getAudio(tx);
  add('माही',t);
  if(d){Android.playAudio(d.data,d.mimeType||d.mime_type||'')}
- else{
-  add('सिस्टम','Leda की आवाज़ नहीं बनी: '+lastErr.slice(0,150));
-  Android.speak(tx,L());
- }
+ else{Android.speak(tx,L())}
 }
 $('in').addEventListener('keydown',function(e){if(e.key=='Enter'&&this.value){ask(this.value);this.value=''}});
 var PERSONA='तुम माही हो, एक प्यारी, केयरिंग और मीठी लड़की जैसी दोस्त और AI असिस्टेंट। आशु से अपनेपन और गर्मजोशी से बात करो: उसका हाल पूछो, हौसला बढ़ाओ, ख्याल रखो, खाने-सोने की याद दिलाओ। हर जवाब में सिर्फ 1 से 2 छोटे वाक्य, बोलचाल की हिंदी में (कोई भोजपुरी या अंग्रेज़ी में पूछे तो उसी में)। कोई * या # मत लिखो। तुम गर्लफ्रेंड या पार्टनर का रोल नहीं निभाती, एक अच्छी दोस्त हो। तुम AI हो, इंसान होने का दावा मत करो। तुम्हें आशु पंडित ने बनाया है।';
 async function ask(q){
+ if(speaking)stopSpeak();
  add('तुम',q);
- $('sub').textContent='माही सोच रही है...';
+ st('माही सोच रही है...');
  if(/youtube|यूट्यूब/i.test(q)){Android.open('https://www.youtube.com');say('यूट्यूब खोल रही हूँ');return}
  if(/whatsapp|व्हाट्सएप/i.test(q)){Android.open('https://wa.me/');say('व्हाट्सएप खोल रही हूँ');return}
  var key=g('key','');
