@@ -55,7 +55,7 @@ body{background:linear-gradient(160deg,#1a0b2e,#2d0f4a,#0f1b3d);color:#fff;min-h
 <button class="chip" onclick="ask('फोटो के बारे में बताओ')">📷<br>Photo</button></div>
 <div class="cards"><div class="card">WEATHER<b>26°</b></div><div class="card">MODE<b>Chat</b></div><div class="card">MOOD<b>💗 Happy</b></div></div>
 <div class="chat" id="ch">माही: नमस्ते! ऊपर ⚙ में API चाबी डालो।</div>
-<div class="bar"><input id="in" placeholder="Talk to Mahi..."><button class="mic" onclick="Android.listen(L())">🎤</button></div>
+<div class="bar"><input id="in" placeholder="Talk to Mahi..."><button class="mic" id="mic" onclick="toggleLive()">🎤</button></div>
 <div class="foot">Developer: आशु पंडित</div></div>
 <script>
 var $=function(i){return document.getElementById(i)};
@@ -79,12 +79,30 @@ function sv(){
 var h=new Date().getHours();
 $('gr').textContent=(h<12?'Good morning':h<17?'Good afternoon':'Good evening')+', Ashu 😍';
 function add(w,t){var c=$('ch');c.innerHTML+='<div><b>'+w+':</b> '+t+'</div>';c.scrollTop=c.scrollHeight}
-function mouth(on){$('mo').className='mouth'+(on?' t':'')}
+var live=false,empty=0;
+function listenNow(){if(live)Android.listen(L())}
+function toggleLive(){
+ live=!live;empty=0;
+ $('mic').style.boxShadow=live?'0 0 22px #ff4d6d':'none';
+ if(live)listenNow();
+}
+function mouth(on){
+ $('mo').className='mouth'+(on?' t':'');
+ if(!on&&live)setTimeout(listenNow,700);
+}
+function onHeard(t){
+ if(t){empty=0;ask(t)}
+ else if(live){
+  empty++;
+  if(empty>=4){toggleLive();add('माही','कोई आवाज़ नहीं आई, माइक बंद कर दिया। फिर से दबाओ।')}
+  else setTimeout(listenNow,600);
+ }
+}
 function clean(t){return t.replace(/[*_#`]/g,'').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,'')}
 async function speakG(t){
  var key=g('key',''),tx=clean(t).slice(0,500);
  try{
-  var r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key='+key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{role:'user',parts:[{text:'Say in a warm, sweet, caring, cheerful young woman voice: '+tx}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:g('voice','Leda')}}}}})});
+  var r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key='+key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{role:'user',parts:[{text:tx}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:g('voice','Leda')}}}}})});
   var j=await r.json();
   var p=j.candidates[0].content.parts[0];
   var d=p.inlineData||p.inline_data;
@@ -92,7 +110,6 @@ async function speakG(t){
  }catch(e){Android.speak(tx,L())}
 }
 function say(t){add('माही',t);speakG(t)}
-function onHeard(t){if(t)ask(t)}
 $('in').addEventListener('keydown',function(e){if(e.key=='Enter'&&this.value){ask(this.value);this.value=''}});
 var PERSONA='तुम माही हो, एक प्यारी, केयरिंग और मीठी लड़की जैसी दोस्त और AI असिस्टेंट। आशु से अपनेपन और गर्मजोशी से बात करो: उसका हाल पूछो, हौसला बढ़ाओ, ख्याल रखो, खाने-सोने की याद दिलाओ। हर जवाब में 1 से 3 छोटे वाक्य, बोलचाल की हिंदी में (कोई भोजपुरी या अंग्रेज़ी में पूछे तो उसी में)। कोई * या # मत लिखो। तुम गर्लफ्रेंड या पार्टनर का रोल नहीं निभाती, एक अच्छी दोस्त हो। तुम AI हो, इंसान होने का दावा मत करो। तुम्हें आशु पंडित ने बनाया है।';
 async function ask(q){
