@@ -15,7 +15,7 @@ public class MainActivity extends Activity {
   WebView w;
   SpeechRecognizer sr;
   TextToSpeech tts;
-  AudioTrack cur;
+  volatile AudioTrack cur;
 
   public void onCreate(Bundle b) {
     super.onCreate(b);
@@ -48,6 +48,15 @@ public class MainActivity extends Activity {
     });
   }
 
+  void stopPlay() {
+    AudioTrack x = cur;
+    cur = null;
+    if (x != null) {
+      try { x.stop(); } catch (Exception e) {}
+      try { x.release(); } catch (Exception e) {}
+    }
+  }
+
   class Bridge {
     @JavascriptInterface
     public void open(String u) {
@@ -68,8 +77,18 @@ public class MainActivity extends Activity {
       runOnUiThread(new Runnable() {
         public void run() {
           tts.setLanguage(Locale.forLanguageTag(lang));
-          tts.setPitch(1.3f);
+          tts.setPitch(1.1f);
           tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "m");
+        }
+      });
+    }
+    @JavascriptInterface
+    public void stopAudio() {
+      stopPlay();
+      runOnUiThread(new Runnable() {
+        public void run() {
+          tts.stop();
+          if (sr != null) sr.cancel();
         }
       });
     }
@@ -78,7 +97,7 @@ public class MainActivity extends Activity {
       new Thread(new Runnable() {
         public void run() {
           try {
-            if (cur != null) { try { cur.stop(); cur.release(); } catch (Exception e) {} }
+            stopPlay();
             byte[] d = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
             int rate = 24000;
             int off = 0;
@@ -98,11 +117,16 @@ public class MainActivity extends Activity {
             t.write(d, off, len);
             js("mouth(true)");
             t.play();
-            long ms = (long) (len / 2.0 / rate * 1000);
-            Thread.sleep(ms + 300);
-            t.release();
-          } catch (Exception e) {}
-          js("mouth(false)");
+            long end = System.currentTimeMillis() + (long) (len / 2.0 / rate * 1000) + 300;
+            while (System.currentTimeMillis() < end && cur == t) Thread.sleep(100);
+            if (cur == t) {
+              cur = null;
+              t.release();
+              js("mouth(false)");
+            }
+          } catch (Exception e) {
+            js("mouth(false)");
+          }
         }
       }).start();
     }
