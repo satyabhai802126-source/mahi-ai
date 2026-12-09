@@ -2,10 +2,18 @@ package com.ashu.mahi;
 import android.app.Activity;
 import android.os.Bundle;
 import android.webkit.*;
+import android.content.Context;
 import android.content.Intent;
-import android.net.Uri;
-import android.Manifest;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.database.Cursor;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.net.Uri;
+import android.provider.AlarmClock;
+import android.provider.ContactsContract;
+import android.provider.Settings;
+import android.Manifest;
 import android.speech.*;
 import android.speech.tts.*;
 import android.media.*;
@@ -57,6 +65,12 @@ public class MainActivity extends Activity {
     }
   }
 
+  void dial(String n) {
+    Intent i = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(n)));
+    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    startActivity(i);
+  }
+
   class Bridge {
     @JavascriptInterface
     public void open(String u) {
@@ -66,12 +80,128 @@ public class MainActivity extends Activity {
         startActivity(i);
       } catch (Exception e) {}
     }
+
     @JavascriptInterface
-    public void call(String n) {
+    public String openApp(String name) {
       try {
-        startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + n)));
-      } catch (Exception e) {}
+        PackageManager pm = getPackageManager();
+        Intent q = new Intent(Intent.ACTION_MAIN);
+        q.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> l = pm.queryIntentActivities(q, 0);
+        String n = name.toLowerCase().trim();
+        ResolveInfo best = null;
+        for (ResolveInfo r : l) {
+          String lab = r.loadLabel(pm).toString().toLowerCase();
+          if (lab.equals(n)) { best = r; break; }
+          if (best == null && (lab.contains(n) || (lab.length() > 3 && n.contains(lab)))) best = r;
+        }
+        if (best == null) return "no";
+        Intent i = pm.getLaunchIntentForPackage(best.activityInfo.packageName);
+        if (i == null) return "no";
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+        return "ok";
+      } catch (Exception e) { return "no"; }
     }
+
+    @JavascriptInterface
+    public String call(final String who) {
+      try {
+        String digits = who.replaceAll("[^0-9+]", "");
+        if (digits.length() >= 6) { dial(digits); return "ok"; }
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+          runOnUiThread(new Runnable() {
+            public void run() {
+              requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, 2);
+            }
+          });
+          return "perm";
+        }
+        Cursor c = getContentResolver().query(
+          ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+          new String[]{ContactsContract.CommonDataKinds.Phone.NUMBER},
+          ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
+          new String[]{"%" + who + "%"}, null);
+        if (c != null) {
+          try {
+            if (c.moveToFirst()) { dial(c.getString(0)); return "ok"; }
+          } finally { c.close(); }
+        }
+      } catch (Exception e) {}
+      return "no";
+    }
+
+    @JavascriptInterface
+    public String alarm(String h, String m, String msg) {
+      try {
+        Intent i = new Intent(AlarmClock.ACTION_SET_ALARM);
+        i.putExtra(AlarmClock.EXTRA_HOUR, Integer.parseInt(h.trim()));
+        i.putExtra(AlarmClock.EXTRA_MINUTES, Integer.parseInt(m.trim()));
+        i.putExtra(AlarmClock.EXTRA_MESSAGE, msg);
+        i.putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+        return "ok";
+      } catch (Exception e) { return "no"; }
+    }
+
+    @JavascriptInterface
+    public String timer(String secs) {
+      try {
+        Intent i = new Intent(AlarmClock.ACTION_SET_TIMER);
+        i.putExtra(AlarmClock.EXTRA_LENGTH, Integer.parseInt(secs.trim()));
+        i.putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+        return "ok";
+      } catch (Exception e) { return "no"; }
+    }
+
+    @JavascriptInterface
+    public String torch(String on) {
+      try {
+        CameraManager cm = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
+        for (String id : cm.getCameraIdList()) {
+          CameraCharacteristics cc = cm.getCameraCharacteristics(id);
+          Boolean f = cc.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+          Integer lf = cc.get(CameraCharacteristics.LENS_FACING);
+          if (f != null && f && lf != null && lf == CameraCharacteristics.LENS_FACING_BACK) {
+            cm.setTorchMode(id, on.trim().equals("on"));
+            return "ok";
+          }
+        }
+      } catch (Exception e) {}
+      return "no";
+    }
+
+    @JavascriptInterface
+    public String volume(String dir) {
+      try {
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        int d = dir.trim().equals("up") ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
+        for (int k = 0; k < 3; k++) {
+          am.adjustStreamVolume(AudioManager.STREAM_MUSIC, d, AudioManager.FLAG_SHOW_UI);
+        }
+        return "ok";
+      } catch (Exception e) { return "no"; }
+    }
+
+    @JavascriptInterface
+    public String settings(String which) {
+      try {
+        String a = Settings.ACTION_SETTINGS;
+        String x = which.trim();
+        if (x.equals("wifi")) a = Settings.ACTION_WIFI_SETTINGS;
+        else if (x.equals("bluetooth")) a = Settings.ACTION_BLUETOOTH_SETTINGS;
+        else if (x.equals("display")) a = Settings.ACTION_DISPLAY_SETTINGS;
+        else if (x.equals("sound")) a = Settings.ACTION_SOUND_SETTINGS;
+        Intent i = new Intent(a);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+        return "ok";
+      } catch (Exception e) { return "no"; }
+    }
+
     @JavascriptInterface
     public void speak(final String t, final String lang) {
       runOnUiThread(new Runnable() {
@@ -82,6 +212,7 @@ public class MainActivity extends Activity {
         }
       });
     }
+
     @JavascriptInterface
     public void stopAudio() {
       stopPlay();
@@ -92,6 +223,7 @@ public class MainActivity extends Activity {
         }
       });
     }
+
     @JavascriptInterface
     public void playAudio(final String b64, final String mime) {
       new Thread(new Runnable() {
@@ -130,6 +262,7 @@ public class MainActivity extends Activity {
         }
       }).start();
     }
+
     @JavascriptInterface
     public void listen(final String lang) {
       runOnUiThread(new Runnable() {
