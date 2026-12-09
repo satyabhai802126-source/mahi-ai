@@ -12,7 +12,8 @@ body{background:linear-gradient(160deg,#1a0b2e,#2d0f4a,#0f1b3d);color:#fff;min-h
 .sub{font-size:12px;opacity:.8}
 .char{display:flex;justify-content:center;padding:6px 0}
 .avatar{width:100%;max-width:360px;aspect-ratio:390/439;border-radius:22px;overflow:hidden;box-shadow:0 0 30px rgba(255,120,200,.35);background:#3a0a6b}
-.avatar canvas{display:block;width:100%;height:100%}
+.avatar canvas{display:block;width:100%;height:100%;transform-origin:50% 100%;animation:br 4s ease-in-out infinite}
+@keyframes br{0%,100%{transform:scale(1)}50%{transform:scale(1.012)}}
 .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .chip{background:rgba(255,255,255,.1);border:1px solid rgba(255,150,220,.4);border-radius:14px;padding:9px 2px;font-size:12px;color:#fff}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -51,26 +52,29 @@ var $=function(i){return document.getElementById(i)};
 function g(k,d){return localStorage.getItem(k)||d}
 function L(){return g('lang','hi-IN')}
 var SPR=new Image();SPR.src='mahi_sprite.jpg';
-var FW=390,FH=439,N=9,cx=$('cv').getContext('2d');
-var talking=false,t0=0,fadeStart=0,lastIdx=0,settled=false;
+var FW=390,FH=439,cx=$('cv').getContext('2d');
+var SEQ={greet:[2,1,2,1,0],explain:[3,0,3,0],care:[4,0,4,0],shy:[5,0,5,0],tease:[6,0,6,0],cheer:[7,0,7,0],calm:[0,0,3,0,0,4]};
+var STEP={greet:500,explain:800,care:900,shy:800,tease:700,cheer:450,calm:1000};
+var mode='idle',emo='calm',pend='calm',t0=0,shown=0,to=0,ts0=0,nextBlip=0,blipEnd=0;
 function drawFrame(i,a){
  cx.globalAlpha=a;
  cx.drawImage(SPR,(i%3)*FW,Math.floor(i/3)*FH,FW,FH,0,0,FW,FH);
 }
 function loop(ts){
+ var i=0;
+ if(mode=='talk'){var s=SEQ[emo];i=s[Math.floor((ts-t0)/STEP[emo])%s.length]}
+ else if(mode=='wait'){i=4}
+ else{
+  if(!nextBlip)nextBlip=ts+9000;
+  if(ts>nextBlip){blipEnd=ts+900;nextBlip=ts+9000+Math.random()*7000}
+  if(ts<blipEnd)i=6;
+ }
+ if(i!==to){shown=to;to=i;ts0=ts}
+ var a=Math.min(1,(ts-ts0)/280);a=a*a*(3-2*a);
+ if(a>=1)shown=to;
  if(SPR.complete&&SPR.naturalWidth>0){
-  if(talking){
-   var p=(ts-t0)/240,k=Math.floor(p),f=p-k,i=k%N;
-   var a=Math.max(0,(f-0.5)*2);a=a*a*(3-2*a);
-   lastIdx=i;
-   drawFrame(i,1);
-   if(a>0)drawFrame((i+1)%N,a);
-  }else if(!settled){
-   var q=Math.min(1,(ts-fadeStart)/300);
-   drawFrame(lastIdx,1);
-   drawFrame(0,q);
-   if(q>=1){lastIdx=0;settled=true}
-  }
+  drawFrame(shown,1);
+  if(shown!==to)drawFrame(to,a);
  }
  requestAnimationFrame(loop);
 }
@@ -101,8 +105,7 @@ function listenNow(){
  lt=Date.now();st('सुन रही हूँ...');Android.listen(L());
 }
 function stopSpeak(){
- Android.stopAudio();speaking=false;
- talking=false;fadeStart=performance.now();settled=false;
+ Android.stopAudio();speaking=false;mode='idle';
 }
 function toggleLive(){
  if(speaking){
@@ -116,9 +119,9 @@ function toggleLive(){
 }
 function mouth(on){
  speaking=on;
- if(on){talking=true;settled=false;t0=performance.now();st('बोल रही हूँ... (टैप करके टोक सकते हो)')}
+ if(on){mode='talk';emo=pend;t0=performance.now();st('बोल रही हूँ... (टैप करके टोक सकते हो)')}
  else{
-  talking=false;fadeStart=performance.now();settled=false;
+  mode='idle';
   st(live?'सुन रही हूँ...':'मुझसे कुछ भी पूछो');
   if(live)setTimeout(listenNow,700);
  }
@@ -131,7 +134,7 @@ function onHeard(t){
   else setTimeout(listenNow,600);
  }
 }
-function clean(t){return t.replace(/[*_#`]/g,'').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,'')}
+function clean(t){return t.replace(/\[[a-zA-Z]+\]/g,'').replace(/[*_#`]/g,'').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,'')}
 async function getAudio(tx){
  var key=g('key','');
  try{
@@ -151,30 +154,35 @@ async function getAudio(tx){
   return null;
  }
 }
-async function say(t){
+async function say(t,e){
+ pend=SEQ[e]?e:'calm';
  var tx=clean(t).slice(0,300),d=null;
  st('आवाज़ बना रही हूँ...');
  if(Date.now()>skipUntil)d=await getAudio(tx);
- add('माही',t);
+ add('माही',clean(t));
  if(d){Android.playAudio(d.data,d.mimeType||d.mime_type||'')}
  else{Android.speak(tx,L())}
+ setTimeout(function(){if(mode=='wait')mode='idle'},4000);
 }
 $('in').addEventListener('keydown',function(e){if(e.key=='Enter'&&this.value){ask(this.value);this.value=''}});
-var PERSONA='तुम माही हो, एक प्यारी, केयरिंग और मीठी लड़की जैसी दोस्त और AI असिस्टेंट। आशु से अपनेपन और गर्मजोशी से बात करो: उसका हाल पूछो, हौसला बढ़ाओ, ख्याल रखो, खाने-सोने की याद दिलाओ। हर जवाब में सिर्फ 1 से 2 छोटे वाक्य, बोलचाल की हिंदी में (कोई भोजपुरी या अंग्रेज़ी में पूछे तो उसी में)। कोई * या # मत लिखो। तुम गर्लफ्रेंड या पार्टनर का रोल नहीं निभाती, एक अच्छी दोस्त हो। तुम AI हो, इंसान होने का दावा मत करो। तुम्हें आशु पंडित ने बनाया है।';
+var PERSONA='तुम माही हो, एक प्यारी, केयरिंग और मीठी लड़की जैसी दोस्त और AI असिस्टेंट। आशु से अपनेपन और गर्मजोशी से बात करो: उसका हाल पूछो, हौसला बढ़ाओ, ख्याल रखो, खाने-सोने की याद दिलाओ। हर जवाब में सिर्फ 1 से 2 छोटे वाक्य, बोलचाल की हिंदी में (कोई भोजपुरी या अंग्रेज़ी में पूछे तो उसी में)। कोई * या # मत लिखो। हर जवाब की शुरुआत ठीक एक भाव-टैग से करो, इनमें से एक: [greet] नमस्ते, हाय या विदा के लिए; [explain] जानकारी या सवाल का जवाब समझाने के लिए; [care] हाल पूछने, सहानुभूति, माफ़ी, धन्यवाद या ख्याल रखने के लिए; [shy] तारीफ़ मिलने या प्यारी बातों पर शर्माने के लिए; [tease] मज़ाक या छेड़ने के लिए; [cheer] खुशी, जश्न या शाबाशी के लिए; [calm] बाकी सब के लिए। टैग के तुरंत बाद जवाब लिखो। तुम गर्लफ्रेंड या पार्टनर का रोल नहीं निभाती, एक अच्छी दोस्त हो। तुम AI हो, इंसान होने का दावा मत करो। तुम्हें आशु पंडित ने बनाया है।';
 async function ask(q){
  if(speaking)stopSpeak();
  add('तुम',q);
  st('माही सोच रही है...');
- if(/youtube|यूट्यूब/i.test(q)){Android.open('https://www.youtube.com');say('यूट्यूब खोल रही हूँ');return}
- if(/whatsapp|व्हाट्सएप/i.test(q)){Android.open('https://wa.me/');say('व्हाट्सएप खोल रही हूँ');return}
+ mode='wait';
+ if(/youtube|यूट्यूब/i.test(q)){Android.open('https://www.youtube.com');say('यूट्यूब खोल रही हूँ','cheer');return}
+ if(/whatsapp|व्हाट्सएप/i.test(q)){Android.open('https://wa.me/');say('व्हाट्सएप खोल रही हूँ','cheer');return}
  var key=g('key','');
- if(!key){say('पहले ऊपर सेटिंग में API चाबी डालो');return}
- var m=g('model','gemini-3.5-flash-lite'),j,t;
+ if(!key){say('पहले ऊपर सेटिंग में API चाबी डालो','care');return}
+ var m=g('model','gemini-3.5-flash-lite'),j,t,e='calm';
  try{
   var r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent?key='+key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:PERSONA}]},contents:[{role:'user',parts:[{text:q}]}]})});
   j=await r.json();
   t=j.candidates[0].content.parts[0].text;
- }catch(e){t='गड़बड़ हुई: '+(j&&j.error?j.error.message:e)}
- say(t);
+  var mm=t.match(/\[([a-zA-Z]+)\]/);
+  if(mm)e=mm[1].toLowerCase();
+ }catch(x){t='गड़बड़ हुई: '+(j&&j.error?j.error.message:x)}
+ say(t,e);
 }
 </script></body></html>
