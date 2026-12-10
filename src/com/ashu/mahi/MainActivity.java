@@ -1,9 +1,11 @@
 package com.ashu.mahi;
 import android.app.Activity;
+import android.os.Build;
 import android.os.Bundle;
 import android.webkit.*;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
@@ -27,9 +29,15 @@ public class MainActivity extends Activity {
 
   public void onCreate(Bundle b) {
     super.onCreate(b);
-    String p = Manifest.permission.RECORD_AUDIO;
-    if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
-      requestPermissions(new String[]{p}, 1);
+    ArrayList<String> need = new ArrayList<String>();
+    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+      need.add(Manifest.permission.RECORD_AUDIO);
+    }
+    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+      need.add("android.permission.POST_NOTIFICATIONS");
+    }
+    if (!need.isEmpty()) {
+      requestPermissions(need.toArray(new String[0]), 1);
     }
     tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
       public void onInit(int st) {
@@ -48,6 +56,26 @@ public class MainActivity extends Activity {
     w.setWebChromeClient(new WebChromeClient());
     w.addJavascriptInterface(new Bridge(), "Android");
     w.loadUrl("file:///android_asset/index.html");
+  }
+
+  protected void onResume() {
+    super.onResume();
+    stopService(new Intent(this, ListenService.class));
+  }
+
+  protected void onPause() {
+    super.onPause();
+    try { if (sr != null) sr.cancel(); } catch (Exception e) {}
+    SharedPreferences sp = getSharedPreferences("mahi", MODE_PRIVATE);
+    if (sp.getBoolean("hey_on", false)
+        && !ListenService.running
+        && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+      try {
+        Intent i = new Intent(this, ListenService.class);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+        else startService(i);
+      } catch (Exception e) {}
+    }
   }
 
   void js(final String c) {
@@ -72,6 +100,36 @@ public class MainActivity extends Activity {
   }
 
   class Bridge {
+    @JavascriptInterface
+    public void saveSettings(String key, String model, String lang) {
+      getSharedPreferences("mahi", MODE_PRIVATE).edit()
+        .putString("key", key.trim())
+        .putString("model", model.trim())
+        .putString("lang", lang.trim())
+        .apply();
+    }
+
+    @JavascriptInterface
+    public String heyState() {
+      return getSharedPreferences("mahi", MODE_PRIVATE).getBoolean("hey_on", false) ? "on" : "off";
+    }
+
+    @JavascriptInterface
+    public String heySet(String on) {
+      boolean b = on.trim().equals("on");
+      if (b && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        runOnUiThread(new Runnable() {
+          public void run() {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+          }
+        });
+        return "perm";
+      }
+      getSharedPreferences("mahi", MODE_PRIVATE).edit().putBoolean("hey_on", b).apply();
+      if (!b) stopService(new Intent(MainActivity.this, ListenService.class));
+      return b ? "on" : "off";
+    }
+
     @JavascriptInterface
     public void open(String u) {
       try {
