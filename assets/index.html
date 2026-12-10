@@ -165,13 +165,36 @@ async function say(t,e,loc){
  setTimeout(function(){if(mode=='wait')mode='idle'},4000);
 }
 /* ---------- फ़ोन कंट्रोल ---------- */
-var STOP=['माही','please','प्लीज','प्लीज़','ज़रा','जरा','मेरे','लिए','मेरा','मेरी','मुझे','को','का','की','के','में','पर','से','एक','यार','अभी','जल्दी','करो','कर','दो','दे','दीजिए','दीजिये','करना','लगाओ','लगा','खोलो','खोल','खोलिए','खोलिये','चलाओ','चला','चालू','शुरू','open','start','play','सर्च','search','खोजो','ढूंढो','ढूँढो','सुनाओ','दिखाओ','लगाइए','और','तो','है','हो','हूँ','ना','न','the','a','on','in','for','to','call','कॉल','फोन','फ़ोन','dial','डायल','मिलाओ','अलार्म','alarm','टाइमर','timer','जलाओ','बंद','बुझाओ','हां','हाँ','सब','बढ़िया','ठीक'];
-var APPS={'यूट्यूब':'youtube','यूटूब':'youtube','व्हाट्सएप':'whatsapp','व्हाट्सऐप':'whatsapp','वाट्सऐप':'whatsapp','वॉट्सऐप':'whatsapp','वाट्सएप':'whatsapp','कैमरा':'camera','क्रोम':'chrome','गूगल':'google','गैलरी':'gallery|album|photos','एल्बम':'album|gallery','फोटो':'photos|gallery|album','फोटोज':'photos|gallery|album','इंस्टाग्राम':'instagram','इंस्टा':'instagram','फेसबुक':'facebook','टेलीग्राम':'telegram','स्नैपचैट':'snapchat','सेटिंग':'settings','सेटिंग्स':'settings','कैलकुलेटर':'calculator','घड़ी':'clock','क्लॉक':'clock','मैप्स':'maps','मैप':'maps','जीमेल':'gmail','प्लेस्टोर':'play store','फोन':'phone|dialer','मैसेज':'messages|message|sms','संदेश':'messages|message|sms','कैलेंडर':'calendar','म्यूजिक':'music','स्पॉटिफाई':'spotify','पेटीएम':'paytm','फोनपे':'phonepe','टर्मक्स':'termux','चैटजीपीटी':'chatgpt','क्लाउड':'claude','फाइल्स':'files','फ़ाइल्स':'files'};
+var STOP=['माही','please','प्लीज','प्लीज़','ज़रा','जरा','मेरे','लिए','मेरा','मेरी','मुझे','को','का','की','के','में','पर','से','एक','यार','अभी','जल्दी','करो','कर','करा','करें','दो','दे','दीजिए','दीजिये','करना','लगाओ','लगा','खोलो','खोल','खोलिए','खोलिये','चलाओ','चला','चालू','शुरू','open','start','play','सर्च','search','खोजो','ढूंढो','ढूँढो','सुनाओ','दिखाओ','लगाइए','और','तो','है','हो','हूँ','ना','न','the','a','on','in','for','to','call','कॉल','फोन','फ़ोन','dial','डायल','मिलाओ','अलार्म','alarm','टाइमर','timer','जलाओ','बंद','बुझाओ','हां','हाँ','सब','बढ़िया','ठीक'];
+var APPS={'यूट्यूब':'youtube','व्हाट्सएप':'whatsapp','कैमरा':'camera','क्रोम':'chrome','गूगल':'google','गैलरी':'gallery|album|photos','एल्बम':'album|gallery','फोटो':'photos|gallery|album','फोटोज':'photos|gallery|album','इंस्टाग्राम':'instagram','इंस्टा':'instagram','फेसबुक':'facebook','टेलीग्राम':'telegram','स्नैपचैट':'snapchat','सेटिंग':'settings','सेटिंग्स':'settings','कैलकुलेटर':'calculator','घड़ी':'clock','क्लॉक':'clock','मैप्स':'maps','मैप':'maps','जीमेल':'gmail','प्लेस्टोर':'play store','फोन':'phone|dialer','मैसेज':'messages|message|sms','संदेश':'messages|message|sms','कैलेंडर':'calendar','म्यूजिक':'music','स्पॉटिफाई':'spotify','पेटीएम':'paytm','फोनपे':'phonepe','टर्मक्स':'termux','चैटजीपीटी':'chatgpt','क्लाउड':'claude','फाइल्स':'files','फ़ाइल्स':'files'};
 var OPENV=/(खोल|\bopen\b|चला|चालू|शुरू|\bstart\b|\bplay\b|सुना|लगा|देख|दिखा|सर्च|\bsearch\b|खोज|ढूं|ढूँ)/;
+var CM={'क':'k','ख':'k','ग':'g','घ':'g','च':'c','छ':'c','ज':'j','झ':'j','ट':'t','ठ':'t','ड':'d','ढ':'d','त':'t','थ':'t','द':'d','ध':'d','न':'n','ण':'n','प':'p','फ':'p','ब':'b','भ':'b','म':'m','य':'y','र':'r','ल':'l','व':'v','श':'s','ष':'s','स':'s','ह':'h','\u0958':'k','\u0959':'k','\u095a':'g','\u095b':'j','\u095c':'d','\u095d':'d','\u095e':'p','\u095f':'y'};
+function skel(s){
+ var o='';
+ for(var i=0;i<s.length;i++){if(CM[s[i]])o+=CM[s[i]]}
+ return o.replace(/(.)\1+/g,'$1');
+}
+function lev(a,b){
+ var m=a.length,n=b.length,d=[],i,j;
+ for(i=0;i<=m;i++){d[i]=[i]}
+ for(j=0;j<=n;j++){d[0][j]=j}
+ for(i=1;i<=m;i++){for(j=1;j<=n;j++){
+  d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]==b[j-1]?0:1));
+ }}
+ return d[m][n];
+}
+function appKey(name){
+ var sk=skel(name);
+ if(!sk)return null;
+ var best=null,bd=99,k,d;
+ for(k in APPS){d=lev(sk,skel(k));if(d<bd){bd=d;best=k}}
+ var lim=sk.length<=3?0:(sk.length<=5?1:2);
+ return bd<=lim?APPS[best]:null;
+}
 function norm(q){
  return q.toLowerCase()
   .replace(/[।?!,]/g,' ')
-  .replace(/य[ुू]\s*-?\s*ट्?\s*य[ुू]ब/g,'यूट्यूब')
+  .replace(/य[ुू]\s*-?\s*ट[ुू]?्?\s*(?:य[ुू])?\s*ब/g,'यूट्यूब')
   .replace(/you\s*tube/g,'youtube')
   .replace(/ओपे?न/g,'खोल')
   .replace(/व्?हा?ट्?स\s*[एऐ]प/g,'व्हाट्सएप')
@@ -270,8 +293,8 @@ function cmd(q0){
   var gq=toks(q,['गूगल','google']);
   if(gq){Android.open('https://www.google.com/search?q='+encodeURIComponent(gq));say(gq+' सर्च कर रही हूँ','cheer',true);return true}
  }
- if(/(यूट्यूब|यूटूब|youtube)/.test(q)&&OPENV.test(q)){
-  var yq=toks(q,['यूट्यूब','यूटूब','youtube']);
+ if(/(यूट्यूब|youtube)/.test(q)&&OPENV.test(q)){
+  var yq=toks(q,['यूट्यूब','youtube']);
   if(yq){Android.open('https://www.youtube.com/results?search_query='+encodeURIComponent(yq));say('यूट्यूब पर '+yq+' खोल रही हूँ','cheer',true)}
   else{
    if(Android.openApp('youtube')!='ok')Android.open('https://www.youtube.com');
@@ -282,7 +305,7 @@ function cmd(q0){
  if(/(खोल|\bopen\b|चलाओ|चालू करो|शुरू करो)/.test(q)){
   var name=toks(q,['ऐप','एप','app','एप्लीकेशन']);
   if(!name){say('कौन सा ऐप खोलूँ?','care',true);return true}
-  var alts=(APPS[name.replace(/\s+/g,'')]||name).split('|'),ok=false;
+  var alts=(APPS[name.replace(/\s+/g,'')]||appKey(name.replace(/\s+/g,''))||name).split('|'),ok=false;
   for(k=0;k<alts.length;k++){if(Android.openApp(alts[k])=='ok'){ok=true;break}}
   say(ok?name+' खोल रही हूँ':'वह ऐप नहीं मिला: '+name,ok?'cheer':'care',true);
   return true;
