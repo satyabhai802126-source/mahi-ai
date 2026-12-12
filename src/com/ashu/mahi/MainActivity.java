@@ -22,10 +22,13 @@ import android.media.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
+  static volatile long cmdAck = 0;
   WebView w;
   SpeechRecognizer sr;
   TextToSpeech tts;
   volatile AudioTrack cur;
+  String pending = null;
+  boolean loaded = false;
 
   public void onCreate(Bundle b) {
     super.onCreate(b);
@@ -54,8 +57,40 @@ public class MainActivity extends Activity {
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
     w.setWebChromeClient(new WebChromeClient());
+    w.setWebViewClient(new WebViewClient() {
+      public void onPageFinished(WebView v, String u) {
+        loaded = true;
+        runPending();
+      }
+    });
     w.addJavascriptInterface(new Bridge(), "Android");
+    takeCmd(getIntent());
     w.loadUrl("file:///android_asset/index.html");
+  }
+
+  protected void onNewIntent(Intent i) {
+    super.onNewIntent(i);
+    setIntent(i);
+    takeCmd(i);
+  }
+
+  void takeCmd(Intent i) {
+    if (i == null) return;
+    String c = i.getStringExtra("cmd");
+    if (c != null) {
+      i.removeExtra("cmd");
+      pending = c;
+      cmdAck = System.currentTimeMillis();
+      if (loaded) runPending();
+    }
+  }
+
+  void runPending() {
+    if (pending != null && loaded) {
+      String c = pending;
+      pending = null;
+      js("ask(" + org.json.JSONObject.quote(c) + ")");
+    }
   }
 
   protected void onResume() {
@@ -112,6 +147,20 @@ public class MainActivity extends Activity {
     @JavascriptInterface
     public String heyState() {
       return getSharedPreferences("mahi", MODE_PRIVATE).getBoolean("hey_on", false) ? "on" : "off";
+    }
+
+    @JavascriptInterface
+    public String overlayState() {
+      try { return Settings.canDrawOverlays(MainActivity.this) ? "on" : "off"; } catch (Exception e) { return "off"; }
+    }
+
+    @JavascriptInterface
+    public void overlaySettings() {
+      try {
+        Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+      } catch (Exception e) {}
     }
 
     @JavascriptInterface

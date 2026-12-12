@@ -8,16 +8,24 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.graphics.PixelFormat;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.Settings;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -36,9 +44,10 @@ public class ListenService extends Service {
   boolean speaking = false;
   boolean busy = false;
   long awaitUntil = 0;
+  View ov;
   Handler h = new Handler(Looper.getMainLooper());
-  String[] WAKE = {"\u092e\u093e\u0939\u0940", "\u092e\u093e\u0939\u093f", "\u092e\u0939\u093f", "\u092e\u0939\u0940", "mahi", "maahi", "mahee"};
-  String PERSONA = "You are Mahi, a sweet and caring friend and voice assistant made by Ashu Pandit. Reply in the language the user spoke: Hindi in Devanagari script, or Bhojpuri or English if they used it. Use only 1 or 2 short sentences. Never use markdown, asterisks or emojis. You are an AI, not a human, and you are a good friend, not a romantic partner. In this mode you cannot control the phone.";
+  String[] WAKE = {"\u092e\u093e\u0939\u0940", "\u092e\u093e\u0939\u093f", "\u092e\u0939\u093f", "\u092e\u0939\u0940\u0902", "mahi", "maahi", "mahee"};
+  String PERSONA = "You are Mahi, a sweet and caring friend and voice assistant made by Ashu Pandit. Reply in the language the user spoke: Hindi in Devanagari script, or Bhojpuri or English if they used it. Use only 1 or 2 short sentences. Never use markdown, asterisks or emojis. You are an AI, not a human, and you are a good friend, not a romantic partner.";
 
   Runnable lr = new Runnable() {
     public void run() { listen(); }
@@ -54,6 +63,7 @@ public class ListenService extends Service {
     if (!running) {
       running = true;
       startFg();
+      ensureOverlay();
       tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
         public void onInit(int st) {
           ttsReady = (st == TextToSpeech.SUCCESS);
@@ -95,6 +105,36 @@ public class ListenService extends Service {
     } else {
       startForeground(1, n);
     }
+  }
+
+  void ensureOverlay() {
+    if (ov != null) return;
+    try {
+      if (!Settings.canDrawOverlays(this)) return;
+      WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+      WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+        1, 1,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+        PixelFormat.TRANSLUCENT);
+      lp.gravity = Gravity.TOP | Gravity.START;
+      View v = new View(this);
+      v.setBackgroundColor(0x01FFFFFF);
+      wm.addView(v, lp);
+      ov = v;
+    } catch (Exception e) {
+      ov = null;
+    }
+  }
+
+  void removeOverlay() {
+    try {
+      if (ov != null) {
+        WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+        wm.removeView(ov);
+      }
+    } catch (Exception e) {}
+    ov = null;
   }
 
   String lang() {
@@ -152,7 +192,7 @@ public class ListenService extends Service {
     long now = System.currentTimeMillis();
     if (now < awaitUntil) {
       awaitUntil = 0;
-      ask(t);
+      route(t);
       return;
     }
     String hit = null;
@@ -173,11 +213,99 @@ public class ListenService extends Service {
     }
     String rest = hit.substring(Math.min(end, hit.length())).replaceAll("^[\\s,.!?]+", "").trim();
     if (rest.length() >= 3) {
-      ask(rest);
+      route(rest);
     } else {
       awaitUntil = now + 9000;
       speak("\u0939\u093e\u0901, \u092c\u094b\u0932\u094b");
     }
+  }
+
+  boolean has(String l, String... ws) {
+    for (String w : ws) {
+      if (l.contains(w)) return true;
+    }
+    return false;
+  }
+
+  void route(String text) {
+    String l = text.toLowerCase();
+    if (has(l, "\u091f\u0949\u0930\u094d\u091a", "\u091f\u093e\u0930\u094d\u091a", "torch", "flashlight", "\u092b\u094d\u0932\u0948\u0936")) {
+      boolean off = has(l, "\u092c\u0902\u0926", "\u092c\u0941\u091d\u093e", "off", "\u0911\u092b");
+      boolean ok = torch(!off);
+      speak(ok ? (off ? "\u091f\u0949\u0930\u094d\u091a \u092c\u0902\u0926 \u0915\u0930 \u0926\u0940" : "\u091f\u0949\u0930\u094d\u091a \u091c\u0932\u093e \u0926\u0940") : "\u091f\u0949\u0930\u094d\u091a \u0928\u0939\u0940\u0902 \u091a\u0932 \u092a\u093e\u0908");
+      return;
+    }
+    if (has(l, "\u0906\u0935\u093e\u091c\u093c", "\u0906\u0935\u093e\u091c", "volume", "\u0935\u0949\u0932\u094d\u092f\u0942\u092e")) {
+      if (has(l, "\u092c\u0922\u093c\u093e", "\u092c\u0922\u093e", "\u0924\u0947\u091c", "\u091c\u093c\u094d\u092f\u093e\u0926\u093e", "\u091c\u094d\u092f\u093e\u0926\u093e", " up")) {
+        vol(true);
+        speak("\u0906\u0935\u093e\u091c\u093c \u092c\u0922\u093c\u093e \u0926\u0940");
+        return;
+      }
+      if (has(l, "\u0915\u092e", "\u0918\u091f\u093e", "\u0927\u0940\u092e\u0940", "\u0927\u0940\u0930\u0947", "down")) {
+        vol(false);
+        speak("\u0906\u0935\u093e\u091c\u093c \u0915\u092e \u0915\u0930 \u0926\u0940");
+        return;
+      }
+    }
+    if (has(l, "\u0916\u094b\u0932", "open", "\u0913\u092a\u0928", "\u0913\u092a\u0947\u0928", "\u0905\u0932\u093e\u0930\u094d\u092e", "alarm", "\u091f\u093e\u0907\u092e\u0930", "timer", "\u0915\u0949\u0932", "call", "\u0921\u093e\u092f\u0932", "\u0938\u0947\u091f\u093f\u0902\u0917", "settings", "\u0935\u093e\u0908\u092b\u093e\u0908", "\u0935\u093e\u0908-\u092b\u093e\u0908", "wifi", "\u092c\u094d\u0932\u0942\u091f\u0942\u0925", "bluetooth", "\u092f\u0942\u091f\u094d\u092f\u0942\u092c", "youtube", "\u092f\u0942 \u091f\u094d\u092f\u0942\u092c", "\u092f\u0941\u091f\u0941\u092c", "\u092e\u0948\u092a", "\u0928\u0915\u094d\u0936\u093e", "\u0938\u0930\u094d\u091a", "search")) {
+      handoff(text);
+      return;
+    }
+    ask(text);
+  }
+
+  boolean torch(boolean on) {
+    try {
+      CameraManager cm = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
+      for (String id : cm.getCameraIdList()) {
+        CameraCharacteristics cc = cm.getCameraCharacteristics(id);
+        Boolean f = cc.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+        Integer lf = cc.get(CameraCharacteristics.LENS_FACING);
+        if (f != null && f && lf != null && lf == CameraCharacteristics.LENS_FACING_BACK) {
+          cm.setTorchMode(id, on);
+          return true;
+        }
+      }
+    } catch (Exception e) {}
+    return false;
+  }
+
+  void vol(boolean up) {
+    try {
+      AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+      int d = up ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
+      for (int k = 0; k < 3; k++) {
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, d, 0);
+      }
+    } catch (Exception e) {}
+  }
+
+  void handoff(String text) {
+    boolean can = false;
+    try { can = Settings.canDrawOverlays(this); } catch (Exception e) {}
+    if (!can) {
+      speak("\u092a\u0939\u0932\u0947 \u092e\u093e\u0939\u0940 \u0915\u094b \u0926\u0942\u0938\u0930\u0947 \u0910\u092a \u0915\u0947 \u090a\u092a\u0930 \u0926\u093f\u0916\u0928\u0947 \u0915\u0940 \u0905\u0928\u0941\u092e\u0924\u093f \u0926\u094b");
+      return;
+    }
+    ensureOverlay();
+    final long sent = System.currentTimeMillis();
+    try {
+      Intent i = new Intent(this, MainActivity.class);
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+      i.putExtra("cmd", text);
+      startActivity(i);
+    } catch (Exception e) {
+      speak("\u0910\u092a \u0928\u0939\u0940\u0902 \u0916\u0941\u0932 \u092a\u093e\u092f\u093e");
+      return;
+    }
+    h.postDelayed(new Runnable() {
+      public void run() {
+        if (running && MainActivity.cmdAck < sent) {
+          speak("\u0910\u092a \u0928\u0939\u0940\u0902 \u0916\u0941\u0932 \u092a\u093e\u092f\u093e\u0964 \u092b\u093c\u094b\u0928 \u0928\u0947 \u0930\u094b\u0915 \u0926\u093f\u092f\u093e \u0939\u0948");
+        }
+      }
+    }, 3500);
+    relisten(5000);
   }
 
   String readAll(InputStream is) throws Exception {
@@ -222,7 +350,10 @@ public class ListenService extends Service {
         } catch (Exception e) {
           ans = "Internet or key problem.";
         }
-        speak(ans);
+        final String fa = ans;
+        h.post(new Runnable() {
+          public void run() { busy = false; speak(fa); }
+        });
       }
     }).start();
   }
@@ -272,6 +403,7 @@ public class ListenService extends Service {
   public void onDestroy() {
     running = false;
     h.removeCallbacks(lr);
+    removeOverlay();
     try { if (sr != null) sr.destroy(); } catch (Exception e) {}
     try { if (tts != null) { tts.stop(); tts.shutdown(); } } catch (Exception e) {}
     super.onDestroy();
