@@ -20,6 +20,12 @@ import android.speech.*;
 import android.speech.tts.*;
 import android.media.*;
 import java.util.*;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
   static volatile long cmdAck = 0;
@@ -129,9 +135,151 @@ public class MainActivity extends Activity {
   }
 
   void dial(String n) {
-    Intent i = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(n)));
+    Intent i = new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", n, null));
     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     startActivity(i);
+  }
+
+  static String skel(String s) {
+    String fa = "\u0915\u0916\u0917\u0918\u091a\u091b\u091c\u091d\u091f\u0920\u0921\u0922\u0924\u0925\u0926\u0927\u0928\u0923\u092a\u092b\u092c\u092d\u092e\u092f\u0930\u0932\u0935\u0936\u0937\u0938\u0939\u0958\u0959\u095a\u095b\u095c\u095d\u095e\u095f\u0901\u0902";
+    String ta = "kkggkkggttddttddnnppbbmyrlvsssh" + "kkggddpy" + "nn";
+    StringBuilder o = new StringBuilder();
+    String l = s.toLowerCase();
+    for (int i = 0; i < l.length(); i++) {
+      char c = l.charAt(i);
+      int p = fa.indexOf(c);
+      String m;
+      if (p >= 0) {
+        m = String.valueOf(ta.charAt(p));
+      } else if (c >= 'a' && c <= 'z') {
+        if (c == 'x') m = "ks";
+        else if (c == 'c' || c == 'q') m = "k";
+        else if (c == 'w') m = "v";
+        else if (c == 'f') m = "p";
+        else if (c == 'z' || c == 'j') m = "g";
+        else m = String.valueOf(c);
+      } else {
+        continue;
+      }
+      for (int k = 0; k < m.length(); k++) {
+        char ch = m.charAt(k);
+        if ("aeiouhy".indexOf(ch) >= 0) continue;
+        if (o.length() > 0 && o.charAt(o.length() - 1) == ch) continue;
+        o.append(ch);
+      }
+    }
+    return o.toString();
+  }
+
+  static int lev(String a, String b) {
+    int[] p = new int[b.length() + 1];
+    for (int j = 0; j <= b.length(); j++) p[j] = j;
+    for (int i = 1; i <= a.length(); i++) {
+      int prev = p[0];
+      p[0] = i;
+      for (int j = 1; j <= b.length(); j++) {
+        int t = p[j];
+        int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+        p[j] = Math.min(Math.min(p[j] + 1, p[j - 1] + 1), prev + cost);
+        prev = t;
+      }
+    }
+    return p[b.length()];
+  }
+
+  static int climit(int mx) {
+    return mx <= 3 ? 1 : (mx <= 6 ? 2 : 3);
+  }
+
+  String[] findContact(String who) {
+    String lw = who.toLowerCase().trim();
+    String sw = skel(lw);
+    String[] best = null;
+    int bd = 99;
+    int tie = 0;
+    Cursor c = getContentResolver().query(
+      ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+      new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER},
+      null, null, null);
+    if (c == null) return null;
+    try {
+      while (c.moveToNext()) {
+        String nm = c.getString(0);
+        String no = c.getString(1);
+        if (nm == null || no == null) continue;
+        String ln = nm.toLowerCase();
+        if (lw.length() > 1 && ln.contains(lw)) return new String[]{nm, no, "strong"};
+        if (sw.length() < 1) continue;
+        ArrayList<String> cand = new ArrayList<String>();
+        cand.add(ln);
+        for (String tk : ln.split("\\s+")) {
+          if (tk.length() > 1) cand.add(tk);
+        }
+        for (String cd : cand) {
+          String sc = skel(cd);
+          if (sc.length() < 1) continue;
+          int d = lev(sw, sc);
+          int mx = Math.max(sw.length(), sc.length());
+          if (d > climit(mx)) continue;
+          if (d < bd) {
+            bd = d;
+            tie = 0;
+            best = new String[]{nm, no, d == 0 ? "strong" : "weak"};
+          } else if (d == bd && best != null && !nm.equals(best[0])) {
+            tie++;
+          }
+        }
+      }
+    } finally {
+      c.close();
+    }
+    if (best != null && tie > 0) best[2] = "weak";
+    return best;
+  }
+
+  String placeCall(String number, String name, boolean direct) {
+    boolean can = checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED;
+    if (direct && !can) {
+      runOnUiThread(new Runnable() {
+        public void run() {
+          requestPermissions(new String[]{Manifest.permission.CALL_PHONE}, 3);
+        }
+      });
+      return "perm";
+    }
+    if (direct) {
+      Intent i = new Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null));
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(i);
+      return "called:" + name;
+    }
+    dial(number);
+    return "dial:" + name;
+  }
+
+  String ytFirstId(String query) {
+    try {
+      URL u = new URL("https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(query, "UTF-8") + "&sp=EgIQAQ%3D%3D");
+      HttpURLConnection c = (HttpURLConnection) u.openConnection();
+      c.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+      c.setRequestProperty("Accept-Language", "en-US,en;q=0.9,hi;q=0.8");
+      c.setConnectTimeout(8000);
+      c.setReadTimeout(10000);
+      InputStream is = c.getInputStream();
+      ByteArrayOutputStream bo = new ByteArrayOutputStream();
+      byte[] buf = new byte[8192];
+      int n;
+      while ((n = is.read(buf)) > 0) {
+        bo.write(buf, 0, n);
+        if (bo.size() > 1500000) break;
+      }
+      String s = bo.toString("UTF-8");
+      Matcher m = Pattern.compile("\"videoRenderer\":\\{\"videoId\":\"([A-Za-z0-9_-]{11})\"").matcher(s);
+      if (m.find()) return m.group(1);
+      m = Pattern.compile("\"videoId\":\"([A-Za-z0-9_-]{11})\"").matcher(s);
+      if (m.find()) return m.group(1);
+    } catch (Exception e) {}
+    return "";
   }
 
   class Bridge {
@@ -200,7 +348,21 @@ public class MainActivity extends Activity {
         for (ResolveInfo r : l) {
           String lab = r.loadLabel(pm).toString().toLowerCase();
           if (lab.equals(n)) { best = r; break; }
-          if (best == null && (lab.contains(n) || (lab.length() > 3 && n.contains(lab)))) best = r;
+          if (best == null && n.length() > 1 && (lab.contains(n) || (lab.length() > 3 && n.contains(lab)))) best = r;
+        }
+        if (best == null) {
+          String sn = skel(n);
+          if (sn.length() >= 2) {
+            int bd = 99;
+            for (ResolveInfo r : l) {
+              String sl = skel(r.loadLabel(pm).toString());
+              if (sl.length() < 2) continue;
+              int d = lev(sn, sl);
+              int mx = Math.max(sn.length(), sl.length());
+              int lm = mx <= 3 ? 0 : (mx <= 5 ? 1 : (mx <= 8 ? 2 : 3));
+              if (d <= lm && d < bd) { bd = d; best = r; }
+            }
+          }
         }
         if (best == null) return "no";
         Intent i = pm.getLaunchIntentForPackage(best.activityInfo.packageName);
@@ -215,27 +377,42 @@ public class MainActivity extends Activity {
     public String call(final String who) {
       try {
         String digits = who.replaceAll("[^0-9+]", "");
-        if (digits.length() >= 6) { dial(digits); return "ok"; }
+        if (digits.length() >= 6) return placeCall(digits, digits, true);
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
           runOnUiThread(new Runnable() {
             public void run() {
-              requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, 2);
+              requestPermissions(new String[]{Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE}, 2);
             }
           });
           return "perm";
         }
-        Cursor c = getContentResolver().query(
-          ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-          new String[]{ContactsContract.CommonDataKinds.Phone.NUMBER},
-          ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
-          new String[]{"%" + who + "%"}, null);
-        if (c != null) {
+        String[] hit = findContact(who);
+        if (hit == null) return "no";
+        return placeCall(hit[1], hit[0], hit[2].equals("strong"));
+      } catch (Exception e) { return "no"; }
+    }
+
+    @JavascriptInterface
+    public void ytPlay(final String query) {
+      new Thread(new Runnable() {
+        public void run() {
+          String id = ytFirstId(query);
+          Uri uri = id.length() == 11
+            ? Uri.parse("https://www.youtube.com/watch?v=" + id)
+            : Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query));
+          Intent i = new Intent(Intent.ACTION_VIEW, uri);
+          i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
           try {
-            if (c.moveToFirst()) { dial(c.getString(0)); return "ok"; }
-          } finally { c.close(); }
+            i.setPackage("com.google.android.youtube");
+            startActivity(i);
+          } catch (Exception e) {
+            try {
+              i.setPackage(null);
+              startActivity(i);
+            } catch (Exception e2) {}
+          }
         }
-      } catch (Exception e) {}
-      return "no";
+      }).start();
     }
 
     @JavascriptInterface

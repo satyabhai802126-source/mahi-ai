@@ -38,6 +38,7 @@ import org.json.JSONObject;
 
 public class ListenService extends Service {
   static boolean running = false;
+  static boolean torchOn = false;
   SpeechRecognizer sr;
   TextToSpeech tts;
   boolean ttsReady = false;
@@ -230,9 +231,12 @@ public class ListenService extends Service {
   void route(String text) {
     String l = text.toLowerCase();
     if (has(l, "\u091f\u0949\u0930\u094d\u091a", "\u091f\u093e\u0930\u094d\u091a", "torch", "flashlight", "\u092b\u094d\u0932\u0948\u0936")) {
-      boolean off = has(l, "\u092c\u0902\u0926", "\u092c\u0941\u091d\u093e", "off", "\u0911\u092b");
-      boolean ok = torch(!off);
-      speak(ok ? (off ? "\u091f\u0949\u0930\u094d\u091a \u092c\u0902\u0926 \u0915\u0930 \u0926\u0940" : "\u091f\u0949\u0930\u094d\u091a \u091c\u0932\u093e \u0926\u0940") : "\u091f\u0949\u0930\u094d\u091a \u0928\u0939\u0940\u0902 \u091a\u0932 \u092a\u093e\u0908");
+      boolean off = has(l, "\u092c\u0902\u0926", "\u092c\u0928\u094d\u0926", "\u092c\u0901\u0926", "\u092c\u0941\u091d\u093e", "band", "off", "\u0911\u092b", "\u0906\u092b", "\u0911\u092b\u093c", "stop", "\u0930\u094b\u0915");
+      boolean on = has(l, "\u091c\u0932\u093e", "\u091a\u093e\u0932\u0942", "\u0911\u0928", "\u0906\u0928", " on", "start", "\u0936\u0941\u0930\u0942");
+      boolean want = off ? false : (on ? true : !torchOn);
+      boolean ok = torch(want);
+      if (ok) torchOn = want;
+      speak(ok ? (want ? "\u091f\u0949\u0930\u094d\u091a \u091c\u0932\u093e \u0926\u0940" : "\u091f\u0949\u0930\u094d\u091a \u092c\u0902\u0926 \u0915\u0930 \u0926\u0940") : "\u091f\u0949\u0930\u094d\u091a \u0928\u0939\u0940\u0902 \u091a\u0932 \u092a\u093e\u0908");
       return;
     }
     if (has(l, "\u0906\u0935\u093e\u091c\u093c", "\u0906\u0935\u093e\u091c", "volume", "\u0935\u0949\u0932\u094d\u092f\u0942\u092e")) {
@@ -247,7 +251,7 @@ public class ListenService extends Service {
         return;
       }
     }
-    if (has(l, "\u0916\u094b\u0932", "open", "\u0913\u092a\u0928", "\u0913\u092a\u0947\u0928", "\u0905\u0932\u093e\u0930\u094d\u092e", "alarm", "\u091f\u093e\u0907\u092e\u0930", "timer", "\u0915\u0949\u0932", "call", "\u0921\u093e\u092f\u0932", "\u0938\u0947\u091f\u093f\u0902\u0917", "settings", "\u0935\u093e\u0908\u092b\u093e\u0908", "\u0935\u093e\u0908-\u092b\u093e\u0908", "wifi", "\u092c\u094d\u0932\u0942\u091f\u0942\u0925", "bluetooth", "\u092f\u0942\u091f\u094d\u092f\u0942\u092c", "youtube", "\u092f\u0942 \u091f\u094d\u092f\u0942\u092c", "\u092f\u0941\u091f\u0941\u092c", "\u092e\u0948\u092a", "\u0928\u0915\u094d\u0936\u093e", "\u0938\u0930\u094d\u091a", "search")) {
+    if (has(l, "\u0916\u094b\u0932", "open", "\u0913\u092a\u0928", "\u0913\u092a\u0947\u0928", "\u0905\u0932\u093e\u0930\u094d\u092e", "alarm", "\u091f\u093e\u0907\u092e\u0930", "timer", "\u0915\u0949\u0932", "call", "\u0921\u093e\u092f\u0932", "\u0938\u0947\u091f\u093f\u0902\u0917", "settings", "\u0935\u093e\u0908\u092b\u093e\u0908", "\u0935\u093e\u0908-\u092b\u093e\u0908", "wifi", "\u092c\u094d\u0932\u0942\u091f\u0942\u0925", "bluetooth", "\u092f\u0942\u091f\u094d\u092f\u0942\u092c", "youtube", "\u092f\u0942 \u091f\u094d\u092f\u0942\u092c", "\u092f\u0941\u091f\u0941\u092c", "\u092e\u0948\u092a", "\u0928\u0915\u094d\u0936\u093e", "\u0938\u0930\u094d\u091a", "search", "\u091a\u0932\u093e\u0913", "\u092c\u091c\u093e\u0913", "\u0917\u093e\u0928\u093e", "\u0917\u093e\u0928\u0947", "song", "play", "\u092a\u094d\u0932\u0947", "\u0935\u0940\u0921\u093f\u092f\u094b", "video")) {
       handoff(text);
       return;
     }
