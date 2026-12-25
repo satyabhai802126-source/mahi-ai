@@ -16,6 +16,7 @@ public class Rec {
   static volatile boolean cancel = false;
   static volatile boolean busyRec = false;
   static volatile String lastErr = "";
+  static volatile String lastInfo = "";
 
   static final String PROMPT = "Transcribe the speech in this audio exactly as spoken. The language is Hindi (write Hindi in Devanagari script), Bhojpuri or English. The speaker often says Hey Mahi (\u0939\u0947 \u092e\u093e\u0939\u0940) followed by a request. Output only the transcript and nothing else. If there is no clear human speech, output exactly [NONE].";
 
@@ -40,7 +41,9 @@ public class Rec {
         if (n == 0) continue;
         if (vad.feed(buf, n)) break;
       }
-      return vad.result();
+      byte[] res = vad.result();
+      lastInfo = "max " + Math.round(vad.maxRms) + " / limit " + Math.round(vad.thNow) + (vad.ok ? " / gain x" + Math.round(Dsp.lastGain) : " / no speech");
+      return res;
     } catch (Exception e) {
       lastErr = "mic error";
       return null;

@@ -7,6 +7,8 @@ import java.util.ArrayList;
 
 public class Dsp {
 
+  public static volatile double lastGain = 1;
+
   public static double rms(short[] b, int n) {
     if (n <= 0) return 0;
     double sum = 0;
@@ -26,6 +28,8 @@ public class Dsp {
     long seen = 0;
     boolean done = false;
     boolean ok = false;
+    public double maxRms = 0;
+    public double thNow = 0;
 
     public Vad(int rate, long waitMs, long maxMs) {
       waitChunks = waitMs / 100;
@@ -44,6 +48,8 @@ public class Dsp {
       seen++;
       double r = rms(b, n);
       double th = Math.max(floor * 2.5, 80);
+      if (r > maxRms) maxRms = r;
+      thNow = th;
       boolean loud = r > th;
       if (!started) {
         if (loud) {
@@ -103,6 +109,7 @@ public class Dsp {
     gain = Math.min(gain, 30.0);
     gain = Math.min(gain, 30000.0 / peak);
     if (gain < 1.0) gain = 1.0;
+    lastGain = gain;
     byte[] out = new byte[ns * 2];
     for (int i = 0; i < ns; i++) {
       int v = (int) Math.round(s[i] * gain);
